@@ -1,40 +1,24 @@
 from kafka import KafkaConsumer
 from pymongo import MongoClient
 import json
-
-# Kafka configuration
-BOOTSTRAP_SERVERS = [
-    "46.202.167.130:9194",
-    "46.202.167.130:9094",
-    "46.202.167.130:9294"
-]
-
-USERNAME = "kafka"
-PASSWORD = "UnigapKafka@2024"
-
-TOPIC = "giangqt_product_view"
-
-# MongoDB configuration
-MONGO_URI = "mongodb://localhost:27017/"
-DATABASE_NAME = "kafka_db"
-COLLECTION_NAME = "product_view"
+import config
 
 print("Connecting to MongoDB...")
 
-client = MongoClient(MONGO_URI)
-db = client[DATABASE_NAME]
-collection = db[COLLECTION_NAME]
+client = MongoClient(config.MONGO_URI)
+db = client[config.DATABASE_NAME]
+collection = db[config.COLLECTION_NAME]
 
 print("Connecting to Kafka...")
 
 consumer = KafkaConsumer(
-    TOPIC,
-    bootstrap_servers=BOOTSTRAP_SERVERS,
-    security_protocol="SASL_PLAINTEXT",
-    sasl_mechanism="PLAIN",
-    sasl_plain_username=USERNAME,
-    sasl_plain_password=PASSWORD,
-    api_version=(2, 5, 0),
+    config.TARGET_TOPIC,
+    bootstrap_servers=config.KAFKA_BOOTSTRAP_SERVERS,
+    security_protocol=config.SECURITY_PROTOCOL,
+    sasl_mechanism=config.SASL_MECHANISM,
+    sasl_plain_username=config.USERNAME,
+    sasl_plain_password=config.PASSWORD,
+    api_version=config.API_VERSION,
     auto_offset_reset="earliest",
     enable_auto_commit=True,
     value_deserializer=lambda x: json.loads(x.decode("utf-8"))
@@ -42,12 +26,20 @@ consumer = KafkaConsumer(
 
 print("Consumer started...")
 
+batch = []
+
 for message in consumer:
-    data = message.value
+    try:
+        data = message.value
+        batch.append(data)
 
-    print("Received:", data)
+        if len(batch) >= config.BATCH_SIZE:
 
-    # Insert into MongoDB
-    collection.insert_one(data)
+            collection.insert_many(batch)
 
-    print("Inserted into MongoDB")
+            print(f"Inserted {len(batch)} records into MongoDB")
+
+            batch.clear()
+
+    except Exception as e:
+        print("Error processing message:", e)

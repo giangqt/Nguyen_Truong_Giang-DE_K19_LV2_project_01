@@ -1,55 +1,50 @@
 from kafka import KafkaConsumer, KafkaProducer
 import json
-
-# Kafka configuration
-BOOTSTRAP_SERVERS = [
-    "46.202.167.130:9194",
-    "46.202.167.130:9094",
-    "46.202.167.130:9294"
-]
-
-USERNAME = "kafka"
-PASSWORD = "UnigapKafka@2024"
-
-SOURCE_TOPIC = "product_view"
-TARGET_TOPIC = "giangqt_product_view"
+import config
 
 print("Connecting to Kafka...")
 
-# Consumer: read from provided topic
 consumer = KafkaConsumer(
-    SOURCE_TOPIC,
-    bootstrap_servers=BOOTSTRAP_SERVERS,
-    security_protocol="SASL_PLAINTEXT",
-    sasl_mechanism="PLAIN",
-    sasl_plain_username=USERNAME,
-    sasl_plain_password=PASSWORD,
-    api_version=(2, 5, 0),
+    config.SOURCE_TOPIC,
+    bootstrap_servers=config.KAFKA_BOOTSTRAP_SERVERS,
+    security_protocol=config.SECURITY_PROTOCOL,
+    sasl_mechanism=config.SASL_MECHANISM,
+    sasl_plain_username=config.USERNAME,
+    sasl_plain_password=config.PASSWORD,
+    api_version=config.API_VERSION,
     auto_offset_reset="earliest",
     enable_auto_commit=True,
     value_deserializer=lambda x: json.loads(x.decode("utf-8"))
 )
 
-# Producer: send to your topic
 producer = KafkaProducer(
-    bootstrap_servers=BOOTSTRAP_SERVERS,
-    security_protocol="SASL_PLAINTEXT",
-    sasl_mechanism="PLAIN",
-    sasl_plain_username=USERNAME,
-    sasl_plain_password=PASSWORD,
-    api_version=(2, 5, 0),
+    bootstrap_servers=config.KAFKA_BOOTSTRAP_SERVERS,
+    security_protocol=config.SECURITY_PROTOCOL,
+    sasl_mechanism=config.SASL_MECHANISM,
+    sasl_plain_username=config.USERNAME,
+    sasl_plain_password=config.PASSWORD,
+    api_version=config.API_VERSION,
     value_serializer=lambda v: json.dumps(v).encode("utf-8")
 )
 
 print("Pipeline started...")
 
-# Read from source topic and send to new topic
+batch = []
+
 for message in consumer:
-    data = message.value
+    try:
+        data = message.value
+        batch.append(data)
 
-    print("Received:", data)
+        if len(batch) >= config.BATCH_SIZE:
 
-    producer.send(TARGET_TOPIC, value=data)
-    producer.flush()
+            for item in batch:
+                producer.send(config.TARGET_TOPIC, value=item)
 
-    print("Sent to topic:", TARGET_TOPIC)
+            producer.flush()
+            print(f"Sent batch of {len(batch)} messages")
+
+            batch.clear()
+
+    except Exception as e:
+        print("Error processing message:", e)
